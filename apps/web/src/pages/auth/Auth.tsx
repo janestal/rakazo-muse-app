@@ -56,6 +56,7 @@ export function AuthPage({
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const session = authClient.useSession();
   // In-app navigation can replace this step without unloading the document.
   useEffect(() => cancelSsoFlow, [location.key]);
   const chooserPath = at ?? (mode === "up" ? "/sign-up" : "/sign-in");
@@ -381,6 +382,7 @@ export function AuthPage({
     // first beats it, so the guards bounce through sign-in and the shell.
     entering.current = true;
     setPending(true);
+    void session.refetch({ query: { disableCookieCache: true } }).catch(() => undefined);
     handoffTimer.current = setTimeout(() => {
       handoffTimer.current = null;
       entering.current = false;

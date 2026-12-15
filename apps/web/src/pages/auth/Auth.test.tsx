@@ -56,8 +56,10 @@ vi.mock("@rakazo/ui-web", () => ({
   ),
 }));
 vi.mock("../../lib/auth/auth-capabilities", () => ({ fetchAuthCapabilities: vi.fn() }));
+const { refetchSession } = vi.hoisted(() => ({ refetchSession: vi.fn(async () => {}) }));
 vi.mock("../../lib/auth/auth", () => ({
   authClient: {
+    useSession: vi.fn(() => ({ refetch: refetchSession })),
     signIn: {
       social: vi.fn(async () => ({})),
       email: vi.fn(),
@@ -570,6 +572,7 @@ it("stops a successful sign-in from staying pending when the session does not ar
   await enter(host.querySelector('input[name="email"]'), "person@example.com");
   await enter(host.querySelector('input[name="password"]'), "example-password");
   await submit();
+  expect(refetchSession).toHaveBeenCalledWith({ query: { disableCookieCache: true } });
   expect(button("Working…").disabled).toBe(true);
   await act(async () => vi.advanceTimersByTimeAsync(8_000));
   expect(button("Sign in").disabled).toBe(false);
