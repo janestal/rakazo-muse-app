@@ -38,6 +38,7 @@ import { authErrorText, credentialIssueText } from "../../lib/query/user-error";
 import { PasswordResetUnavailable } from "./PasswordResetUnavailable";
 
 const fieldClass = "mt-2";
+const AUTH_HANDOFF_TIMEOUT_MS = 8_000;
 export const submitClass = "mt-3 w-full";
 
 export function AuthPage({
@@ -84,6 +85,13 @@ export function AuthPage({
   });
   const [pending, setPending] = useState(false);
   const entering = useRef(false);
+  const handoffTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (handoffTimer.current) clearTimeout(handoffTimer.current);
+    },
+    [],
+  );
   const passkey = usePasskeySignIn({ onSignedIn: enterApp, onError: setError });
   // The mode comes from the route here, so the flow's own mode stays as it started.
   const [flow, dispatch] = useReducer(
@@ -373,6 +381,19 @@ export function AuthPage({
     // first beats it, so the guards bounce through sign-in and the shell.
     entering.current = true;
     setPending(true);
+    handoffTimer.current = setTimeout(() => {
+      handoffTimer.current = null;
+      entering.current = false;
+      if (mode === "up") {
+        navigate(`/sign-in${nextQuery}`, {
+          replace: true,
+          state: { firstAccountCreated: true },
+        });
+      } else {
+        setError(t`Could not continue`);
+        setPending(false);
+      }
+    }, AUTH_HANDOFF_TIMEOUT_MS);
   }
 
   async function signInAsDemo(account: { email: string; password: string }) {

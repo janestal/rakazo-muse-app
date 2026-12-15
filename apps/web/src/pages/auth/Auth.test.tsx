@@ -64,6 +64,7 @@ vi.mock("../../lib/auth/auth", () => ({
       emailOtp: vi.fn(),
       passkey: vi.fn(async () => ({ data: {}, error: null })),
     },
+    signUp: { email: vi.fn() },
     emailOtp: { sendVerificationOtp: vi.fn() },
   },
 }));
@@ -91,6 +92,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.restoreAllMocks();
+  vi.useRealTimers();
   delete window.rakazoDesktop;
   localStorage.clear();
 });
@@ -532,6 +534,61 @@ it.each(["in", "up"] as const)(
     );
   },
 );
+
+it("confirms an account was created if the session handoff stalls", async () => {
+  vi.useFakeTimers();
+  vi.mocked(fetchAuthCapabilities).mockResolvedValue({ ...codeCapabilities, emailCode: false });
+  vi.mocked(authClient.signUp.email).mockResolvedValue({
+    data: { token: "session-token" },
+    error: null,
+  } as never);
+  await act(async () =>
+    root.render(
+      <MemoryRouter initialEntries={["/sign-up"]}>
+        <LocationProbe />
+        <Routes>
+          <Route path="/sign-up" element={<AuthPage mode="up" />} />
+          <Route path="/sign-in" element={<AuthPage mode="in" />} />
+        </Routes>
+      </MemoryRouter>,
+    ),
+  );
+  await enter(host.querySelector('input[name="email"]'), "person@example.com");
+  await enter(host.querySelector('input[name="password"]'), "example-password");
+  await submit();
+  expect(button("Working…").disabled).toBe(true);
+  await act(async () => vi.advanceTimersByTimeAsync(8_000));
+  expect(host.querySelector("[data-testid=location]")?.textContent).toBe("/sign-in");
+  expect(host.querySelector('[role="status"]')?.textContent).toContain("Your account was created.");
+});
+
+it("stops a successful sign-in from staying pending when the session does not arrive", async () => {
+  vi.useFakeTimers();
+  vi.mocked(fetchAuthCapabilities).mockResolvedValue({ ...codeCapabilities, emailCode: false });
+  vi.mocked(authClient.signIn.email).mockResolvedValue({ data: {}, error: null } as never);
+  await render("in");
+  await enter(host.querySelector('input[name="email"]'), "person@example.com");
+  await enter(host.querySelector('input[name="password"]'), "example-password");
+  await submit();
+  expect(button("Working…").disabled).toBe(true);
+  await act(async () => vi.advanceTimersByTimeAsync(8_000));
+  expect(button("Sign in").disabled).toBe(false);
+  expect(host.querySelector('[role="alert"]')?.textContent).toBeTruthy();
+});
+
+it("shows signup errors instead of leaving the form pending", async () => {
+  vi.mocked(fetchAuthCapabilities).mockResolvedValue({ ...codeCapabilities, emailCode: false });
+  vi.mocked(authClient.signUp.email).mockResolvedValue({
+    data: null,
+    error: { code: "INVALID_EMAIL", message: "Invalid email", status: 400, statusText: "" },
+  } as never);
+  await render("up");
+  await enter(host.querySelector('input[name="email"]'), "person@example.com");
+  await enter(host.querySelector('input[name="password"]'), "example-password");
+  await submit();
+  expect(host.querySelector('[role="alert"]')?.textContent).toBeTruthy();
+  expect(button("Create account").disabled).toBe(false);
+});
 
 it("offers no demo sign-in on other servers", async () => {
   vi.mocked(fetchAuthCapabilities).mockResolvedValue(codeCapabilities);
