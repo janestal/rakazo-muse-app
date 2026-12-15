@@ -564,8 +564,10 @@ it("confirms an account was created if the session handoff stalls", async () => 
   expect(host.querySelector('[role="status"]')?.textContent).toContain("Your account was created.");
 });
 
-it("stops a successful sign-in from staying pending when the session does not arrive", async () => {
+it("reloads the app when successful sign-in does not update the session", async () => {
   vi.useFakeTimers();
+  const location = { assign: vi.fn() };
+  vi.stubGlobal("location", location);
   vi.mocked(fetchAuthCapabilities).mockResolvedValue({ ...codeCapabilities, emailCode: false });
   vi.mocked(authClient.signIn.email).mockResolvedValue({ data: {}, error: null } as never);
   await render("in");
@@ -575,8 +577,7 @@ it("stops a successful sign-in from staying pending when the session does not ar
   expect(refetchSession).toHaveBeenCalledWith({ query: { disableCookieCache: true } });
   expect(button("Working…").disabled).toBe(true);
   await act(async () => vi.advanceTimersByTimeAsync(8_000));
-  expect(button("Sign in").disabled).toBe(false);
-  expect(host.querySelector('[role="alert"]')?.textContent).toBeTruthy();
+  expect(location.assign).toHaveBeenCalledWith("/app");
 });
 
 it("shows signup errors instead of leaving the form pending", async () => {

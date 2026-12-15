@@ -392,8 +392,7 @@ export function AuthPage({
           state: { firstAccountCreated: true },
         });
       } else {
-        setError(t`Could not continue`);
-        setPending(false);
+        window.location.assign(next ?? "/app");
       }
     }, AUTH_HANDOFF_TIMEOUT_MS);
   }
