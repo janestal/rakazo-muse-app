@@ -181,9 +181,12 @@ finds the lock held exits non-zero. A deploy refuses to start with less than
 previous app images (the previous ones tagged `rakazo-rollback`), removes untagged images, and
 trims the build cache that fallback builds leave to `RAKAZO_DEPLOY_BUILD_CACHE_GB` (8 GB by default).
 For a checkout outside `/srv/rakazo`, put `RAKAZO_DEPLOY_DIR=/absolute/path` (and any of these
-settings) in a root-owned `/etc/rakazo/deploy.env` readable by the deploy user. The launcher runs
-`infra/compose/deploy-main.sh` from `origin/main`, so deploy changes apply on the next deploy; only
-a change to the launcher itself needs
+settings) in a root-owned `/etc/rakazo/deploy.env` readable by the deploy user. To deploy local Docker
+computers, set `RAKAZO_COMPOSE_FILE=infra/compose/docker-compose.prod.yml:infra/compose/docker-compose.prod.docker.yml`
+in that file; paths are relative to the checkout, use `COMPOSE_PATH_SEPARATOR` to change the default
+colon separator, and must stay within the checkout. The default remains the base production file.
+The launcher runs `infra/compose/deploy-main.sh` from `origin/main`, so deploy changes apply on the
+next deploy; only a change to the launcher itself needs
 `sudo install -m 0755 infra/compose/deploy-launcher.sh /usr/local/sbin/rakazo-deploy-main`.
 
 ## Docker computers on the production stack

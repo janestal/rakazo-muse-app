@@ -307,6 +307,37 @@ describe("production deploy script", () => {
     expect(deploy.commands()).toContain("curl https://app.example.test/health");
   });
 
+  it("applies a configured Compose overlay to every deployment command", () => {
+    const deploy = fixture();
+    const result = deploy.run({
+      RAKAZO_COMPOSE_FILE:
+        "infra/compose/docker-compose.prod.yml:infra/compose/docker-compose.prod.docker.yml",
+    });
+    const composeCommands = deploy.commands().filter((line) => line.startsWith("docker compose "));
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(composeCommands.length).toBeGreaterThan(0);
+    expect(
+      composeCommands.every((line) =>
+        line.includes(
+          "-f infra/compose/docker-compose.prod.yml -f infra/compose/docker-compose.prod.docker.yml",
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    ":infra/compose/docker-compose.prod.yml",
+    "infra/compose/docker-compose.prod.yml:",
+    "../outside.yml",
+  ])("rejects unsafe Compose file list %s", (composeFiles) => {
+    const deploy = fixture();
+    const result = deploy.run({ RAKAZO_COMPOSE_FILE: composeFiles });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("RAKAZO_COMPOSE_FILE");
+    expect(deploy.commands()).toEqual([]);
+  });
+
   it("deploys when the checkout matches but that revision was never recorded", () => {
     const deploy = fixture();
     const result = deploy.run();

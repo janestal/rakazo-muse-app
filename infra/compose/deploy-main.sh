@@ -16,7 +16,27 @@ if [[ -z "${RAKAZO_DEPLOY_DIR:-}" && -r /etc/rakazo/deploy.env ]]; then
 fi
 APP_DIR="${RAKAZO_DEPLOY_DIR:-/srv/rakazo}"
 [[ "${APP_DIR}" == /* ]] || { echo "RAKAZO_DEPLOY_DIR must be an absolute path" >&2; exit 1; }
-COMPOSE_FILE="infra/compose/docker-compose.prod.yml"
+COMPOSE_SEPARATOR="${COMPOSE_PATH_SEPARATOR:-:}"
+COMPOSE_FILE_LIST="${RAKAZO_COMPOSE_FILE:-infra/compose/docker-compose.prod.yml}"
+[[ "${#COMPOSE_SEPARATOR}" == 1 ]] || { echo "COMPOSE_PATH_SEPARATOR must be one character" >&2; exit 1; }
+[[ -n "${COMPOSE_FILE_LIST}" && "${COMPOSE_FILE_LIST}" != "${COMPOSE_SEPARATOR}"* && "${COMPOSE_FILE_LIST}" != *"${COMPOSE_SEPARATOR}" && "${COMPOSE_FILE_LIST}" != *"${COMPOSE_SEPARATOR}${COMPOSE_SEPARATOR}"* ]] || {
+  echo "RAKAZO_COMPOSE_FILE must list non-empty Compose paths" >&2
+  exit 1
+}
+IFS="${COMPOSE_SEPARATOR}" read -r -a COMPOSE_FILES <<< "${COMPOSE_FILE_LIST}"
+((${#COMPOSE_FILES[@]} > 0)) || { echo "RAKAZO_COMPOSE_FILE must name at least one Compose file" >&2; exit 1; }
+COMPOSE_ARGS=()
+for compose_file in "${COMPOSE_FILES[@]}"; do
+  [[ -n "${compose_file}" && "${compose_file}" != /* ]] || {
+    echo "RAKAZO_COMPOSE_FILE entries must be non-empty relative paths" >&2
+    exit 1
+  }
+  case "/${compose_file}/" in
+    */../*) echo "RAKAZO_COMPOSE_FILE entries must stay inside the deployment directory" >&2; exit 1 ;;
+  esac
+  COMPOSE_ARGS+=(-f "${compose_file}")
+done
+COMPOSE_FILE_DISPLAY="${COMPOSE_FILES[*]}"
 # CI allows 140 minutes: 5m pull + 15m fallback build + up to 50m (the worker's stop_grace_period)
 # for a worker an earlier deploy left draining + the waits between replicas, which end by
 # REPLICA_WAITS_UNTIL (70m) + about a minute to start each new container + ~1m of health retries +
@@ -86,7 +106,7 @@ done
 compose() {
   local limit="$1"
   shift
-  timeout --kill-after=30s "${limit}" sudo docker compose --env-file .env -f "${COMPOSE_FILE}" "$@"
+  timeout --kill-after=30s "${limit}" sudo docker compose --env-file .env "${COMPOSE_ARGS[@]}" "$@"
 }
 
 healthy() {
@@ -464,7 +484,7 @@ if [[ "${postgres_state}" == upgrade ]]; then
   exit 1
 fi
 app_image="$(compose_app_image)"
-[[ -n "${app_image}" ]] || { echo "Could not find the api image in ${COMPOSE_FILE}." >&2; false; }
+[[ -n "${app_image}" ]] || { echo "Could not find the api image in ${COMPOSE_FILE_DISPLAY}." >&2; false; }
 use_revision_image "${target_revision}" "${BUILD_TIMEOUT}"
 # A worker still draining from a deploy that stopped early runs code older than the previous
 # release, which these migrations need not support.
