@@ -130,6 +130,17 @@ describe("isAutoReviewCheckerConfigured", () => {
     ).toBe(true);
     expect(
       isAutoReviewCheckerConfigured({
+        env: { PI_DEFAULT_PROVIDER: "groq", PI_DEFAULT_API_KEY: "groq-key" },
+      }),
+    ).toBe(true);
+    expect(
+      isAutoReviewCheckerConfigured({
+        env: { PI_DEFAULT_PROVIDER: "openrouter", PI_DEFAULT_API_KEY: "or-key" },
+        checker: { provider: "openrouter", model: "typesafe/jev-1.14" },
+      }),
+    ).toBe(true);
+    expect(
+      isAutoReviewCheckerConfigured({
         env: { PI_DEFAULT_PROVIDER: "openrouter", PI_DEFAULT_MODEL: "x" },
         hasUserCredentialForProvider: (provider) => provider === "openrouter",
       }),

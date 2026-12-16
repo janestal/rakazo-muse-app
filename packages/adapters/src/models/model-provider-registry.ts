@@ -71,7 +71,7 @@ export interface ModelProviderDefinition {
   /** A connection needs host configuration beyond an API key. */
   requiresHostConfiguration?: true;
   /** A deployment-wide key operators set in the environment, and the model it runs. */
-  deployment?: { keyEnv: string; defaultModel: string };
+  deployment?: { keyEnv?: string; defaultModel: string };
   /** Optional authenticated recovery of a dispatched request. */
   usageLookup?: (apiKey: string) => ModelUsageLookup;
   /** The context window to use after the provider reports a smaller account request limit. */
@@ -255,6 +255,7 @@ export const modelProviders = {
   // Retired, answered with "does not exist" / "no longer available".
   groq: {
     requestContextWindow: groqRequestContextWindow,
+    deployment: { defaultModel: "openai/gpt-oss-120b" },
     recommendedModel: "openai/gpt-oss-120b",
     unservedModels: ["llama-3.1-8b-instant", "llama-3.3-70b-versatile"],
   },

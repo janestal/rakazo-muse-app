@@ -171,6 +171,7 @@ describe("acpAgentRuntime", () => {
 
   it("gives the agent Rakazo's instructions and only the allowlisted environment", async () => {
     vi.stubEnv("OPENROUTER_API_KEY", "sk-fake-openrouter-key");
+    vi.stubEnv("PI_DEFAULT_API_KEY", "fake-deployment-key");
     vi.stubEnv("DATABASE_URL", "postgres://user:fake-password@db.example.invalid/rakazo");
     const runtime = acpAgentRuntime(fallback, descriptor(), { accessCheck: allowed });
 
@@ -183,6 +184,7 @@ describe("acpAgentRuntime", () => {
     expect(start.argv.slice(1)).toEqual(["You are Pip.", "rakazo"]);
     expect(start.env.PATH).toBe(process.env.PATH);
     expect(start.env.OPENROUTER_API_KEY).toBeUndefined();
+    expect(start.env.PI_DEFAULT_API_KEY).toBeUndefined();
     expect(start.env.DATABASE_URL).toBeUndefined();
   });
 

@@ -653,7 +653,6 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         }
       : undefined,
   );
-
   const stopOrganizationDeletions = startPeriodicSweep(
     finishStalledOrganizationDeletions({
       ...spaceDeletionDeps,

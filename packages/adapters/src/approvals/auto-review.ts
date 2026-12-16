@@ -191,6 +191,8 @@ export function isAutoReviewCheckerConfigured(input: {
   if (checker.provider === SCRIPTED_AUTO_REVIEW_PROVIDER) return true;
   if (checker.provider === LOCAL_PROVIDER_ID) return localModelIds(env).length > 0;
 
+  const deployment = resolveDeploymentModel(env);
+  if (checker.provider === deployment.provider && deployment.key) return true;
   const decision = decisionModel(checker.provider, checker.model);
   if (decision) {
     return (
@@ -198,7 +200,6 @@ export function isAutoReviewCheckerConfigured(input: {
       Boolean(input.hasUserCredentialForProvider?.(checker.provider))
     );
   }
-  const deployment = resolveDeploymentModel(env);
   if (checker.provider === deployment.provider && deployment.configured) return true;
   if (env.OPENROUTER_API_KEY?.trim() && checker.provider === "openrouter") return true;
   if (env.ANTHROPIC_API_KEY?.trim() && checker.provider === "anthropic") return true;

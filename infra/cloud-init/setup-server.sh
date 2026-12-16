@@ -47,6 +47,9 @@ read_setting() {
   sed -nE "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*[\"']?([^\"'[:space:]]*).*/\1/p" "$SETTINGS_FILE" | tail -n 1
 }
 [[ -n "$domain" ]] || domain="${RAKAZO_DOMAIN:-$(read_setting RAKAZO_DOMAIN)}"
+deployment_provider="${PI_DEFAULT_PROVIDER:-$(read_setting PI_DEFAULT_PROVIDER)}"
+deployment_model="${PI_DEFAULT_MODEL:-$(read_setting PI_DEFAULT_MODEL)}"
+deployment_key="${PI_DEFAULT_API_KEY:-$(read_setting PI_DEFAULT_API_KEY)}"
 model_key="${OPENROUTER_API_KEY:-$(read_setting OPENROUTER_API_KEY)}"
 
 domain="$(tr '[:upper:]' '[:lower:]' <<<"$domain")"
@@ -82,6 +85,15 @@ curl -fsSL --proto-redir =https --retry 3 -o install-images.sh "${DOWNLOAD_BASE}
 
 if [[ ! -e .env ]]; then
   bash install-images.sh --prepare-only
+fi
+if [[ -n "$deployment_provider" ]]; then
+  set_env PI_DEFAULT_PROVIDER "$deployment_provider"
+fi
+if [[ -n "$deployment_model" ]]; then
+  set_env PI_DEFAULT_MODEL "$deployment_model"
+fi
+if [[ -n "$deployment_key" ]]; then
+  set_env PI_DEFAULT_API_KEY "$deployment_key"
 fi
 if [[ -n "$model_key" ]]; then
   set_env OPENROUTER_API_KEY "$model_key"

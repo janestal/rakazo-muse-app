@@ -1,6 +1,13 @@
 import type { DecisionModelSpec } from "../../../approvals/model-descriptor.js";
 
-const deploymentApiKey = (env: NodeJS.ProcessEnv) => env.OPENROUTER_API_KEY?.trim() || undefined;
+import { resolveDeploymentModel } from "../../../models/deployment-model.js";
+
+const deploymentApiKey = (env: NodeJS.ProcessEnv) => {
+  const deployment = resolveDeploymentModel(env);
+  return deployment.provider === "openrouter" && deployment.key
+    ? deployment.key
+    : env.OPENROUTER_API_KEY?.trim() || undefined;
+};
 
 export const openRouterDecisionModel: DecisionModelSpec = {
   deploymentApiKey,

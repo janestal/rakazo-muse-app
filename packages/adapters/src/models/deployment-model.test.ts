@@ -80,6 +80,28 @@ describe("resolveDeploymentModel", () => {
     });
   });
 
+  it("uses one generic key for an eligible provider and keeps it out of other providers", () => {
+    expect(
+      resolveDeploymentModel({ PI_DEFAULT_PROVIDER: "groq", PI_DEFAULT_API_KEY: " groq-key " }),
+    ).toEqual({
+      provider: "groq",
+      model: "openai/gpt-oss-120b",
+      key: "groq-key",
+      configured: true,
+      hostCredentials: false,
+    });
+    expect(
+      resolveDeploymentModel({
+        PI_DEFAULT_PROVIDER: "openrouter",
+        PI_DEFAULT_API_KEY: "generic-key",
+        OPENROUTER_API_KEY: "legacy-key",
+      }).key,
+    ).toBe("generic-key");
+    expect(
+      resolveDeploymentModel({ PI_DEFAULT_PROVIDER: "unknown", PI_DEFAULT_API_KEY: "key" }),
+    ).toMatchObject({ key: undefined, configured: false });
+  });
+
   it("runs a provider that authenticates from the host without a key", () => {
     vi.stubEnv("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "/v2/credentials/example");
     const taskRole = {
@@ -214,6 +236,7 @@ describe("an admin's default for everyone", () => {
     const providers = deploymentModelProviders();
     const ids = providers.map((provider) => provider.id);
     expect(ids).toContain("anthropic");
+    expect(ids).toContain("groq");
     expect(ids).not.toContain("local");
     expect(ids).not.toContain("openai-compatible");
     expect(ids).not.toContain("openai-codex");

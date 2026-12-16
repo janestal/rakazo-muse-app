@@ -33,6 +33,8 @@ ENCRYPTION_KEY=
 SCREEN_PROXY_SECRET=
 SANDBOX_SUPERVISOR_TOKEN=
 SANDBOX_PROVIDER=docker
+PI_DEFAULT_PROVIDER=groq
+PI_DEFAULT_API_KEY=shared-groq-key
 OPENROUTER_API_KEY=sk-or-test
 `;
 
@@ -357,6 +359,8 @@ describe("NativeStackController", () => {
       LOCAL_VM_CLI: CLI,
       LOCAL_VM_COMPUTER_IMAGE: "ghcr.io/elie222/rakazo/computer:v1.0.0",
       OPENROUTER_API_KEY: "sk-or-test",
+      PI_DEFAULT_PROVIDER: "groq",
+      PI_DEFAULT_API_KEY: "shared-groq-key",
       WEB_ORIGIN: "http://127.0.0.1:5173",
       SANDBOX_HOST_URL: "http://127.0.0.1:47000",
       SANDBOX_HOST_TOKEN: "host-token",

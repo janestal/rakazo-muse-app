@@ -193,6 +193,7 @@ describe("the images compose file", () => {
       expect(compose.services[service]?.env_file).toBeUndefined();
       // A key with no value is filled from the --env-file when set and left unset otherwise.
       expect(compose.services[service]?.environment).toHaveProperty("ENCRYPTION_KEY", null);
+      expect(compose.services[service]?.environment).toHaveProperty("PI_DEFAULT_API_KEY", null);
       expect(compose.services[service]?.environment).toHaveProperty("OPENROUTER_API_KEY", null);
     }
   });

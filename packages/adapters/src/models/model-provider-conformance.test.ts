@@ -95,14 +95,17 @@ describe.each(entries)("%s model provider", (id, definition) => {
   }
 
   if (definition.deployment) {
-    const { keyEnv, defaultModel } = definition.deployment;
+    const { defaultModel } = definition.deployment;
     it("runs a catalog model agents can run as the deployment default", () => {
       expect(catalogIds(id)).toContain(defaultModel);
       expect(catalogModelServesAgents({ provider: id, id: defaultModel })).toBe(true);
     });
 
-    it("runs the deployment default from its own key alone", () => {
-      const model = resolveDeploymentModel({ PI_DEFAULT_PROVIDER: id, [keyEnv]: "test-key" });
+    it("runs the deployment default from its shared key alone", () => {
+      const model = resolveDeploymentModel({
+        PI_DEFAULT_PROVIDER: id,
+        PI_DEFAULT_API_KEY: "test-key",
+      });
       expect(model).toMatchObject({ provider: id, model: defaultModel, key: "test-key" });
       expect(model.configured).toBe(true);
       expect(resolveDeploymentModel({ PI_DEFAULT_PROVIDER: id }).configured).toBe(false);

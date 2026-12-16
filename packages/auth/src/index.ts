@@ -35,6 +35,7 @@ import {
 import { bestEffort } from "@rakazo/logging";
 import type { BetterAuthOptions, BetterAuthPlugin } from "better-auth";
 import { betterAuth } from "better-auth";
+import { authAdvancedOptions } from "./auth-advanced-options.js";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import {
   APIError,
@@ -87,6 +88,7 @@ import { encryptStoredOAuthTokens, openIdToken, sealIdToken } from "./token-stor
 
 export { hashPassword, verifyPassword } from "better-auth/crypto";
 export { agentImportEmail } from "./agent-import-email.js";
+export { isBlockedAuthPath } from "./auth-paths.js";
 export type { VerifiedApiKey } from "./api-keys.js";
 export { API_KEY_PREFIX, API_KEY_RATE_LIMIT } from "./api-keys.js";
 export { checkBreachedPassword } from "./breached-password.js";
@@ -359,18 +361,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       },
     },
     rateLimit: authRateLimitOptions(),
-    advanced: {
-      ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
-      ...(env.embeddedCookies
-        ? {
-            cookies: {
-              session_token: {
-                attributes: { sameSite: "none" as const, secure: true, partitioned: true },
-              },
-            },
-          }
-        : {}),
-    },
+    advanced: authAdvancedOptions(CLIENT_IP_HEADER, env.embeddedCookies),
     socialProviders: {
       ...(google
         ? {
@@ -1270,18 +1261,6 @@ function loopbackTwinOrigins(origin: string): string[] {
   } catch {
     return [];
   }
-}
-
-/**
- * Spaces are Better Auth organizations, but their lifecycle belongs to the
- * product RPCs. No client calls the organization plugin over HTTP, so every
- * route under it stays closed, including ones a future plugin version adds.
- */
-export function isBlockedAuthPath(path: string): boolean {
-  // API keys are managed through the app's procedures, which ask the person to confirm it's them.
-  return (
-    path.startsWith("/organization") || path.startsWith("/api-key") || path === "/oauth2/consent"
-  );
 }
 
 /** Set while the directory has turned the account off. */

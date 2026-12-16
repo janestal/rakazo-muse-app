@@ -48,10 +48,14 @@ export function resolveDeploymentModel(env: NodeJS.ProcessEnv = process.env) {
     };
   }
   const provider = env.PI_DEFAULT_PROVIDER?.trim() || "openrouter";
-  // An unknown provider gets no key rather than another vendor's.
-  const deployment = modelProviderDefinition(provider)?.deployment;
+  const definition = modelProviderDefinition(provider);
+  const deployment = definition?.deployment;
   const explicitModel = env.PI_DEFAULT_MODEL?.trim();
-  const key = deployment ? env[deployment.keyEnv] : undefined;
+  const key = deployment
+    ? env.PI_DEFAULT_API_KEY?.trim() ||
+      (deployment.keyEnv ? env[deployment.keyEnv]?.trim() : undefined) ||
+      undefined
+    : undefined;
   const hostCredentials =
     !key &&
     Boolean(explicitModel) &&
@@ -62,7 +66,11 @@ export function resolveDeploymentModel(env: NodeJS.ProcessEnv = process.env) {
         getEnvApiKey(provider) === HOST_CREDENTIALS);
   return {
     provider,
-    model: explicitModel || deployment?.defaultModel || DEFAULT_OPENROUTER_MODEL_ID,
+    model:
+      explicitModel ||
+      deployment?.defaultModel ||
+      definition?.recommendedModel ||
+      DEFAULT_OPENROUTER_MODEL_ID,
     key,
     configured: Boolean(key) || hostCredentials,
     hostCredentials,
