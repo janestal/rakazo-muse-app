@@ -15,13 +15,15 @@ picks the provider and `PI_DEFAULT_MODEL` the model:
 | `openrouter` (default) | `OPENROUTER_API_KEY` | `anthropic/claude-haiku-5.5` |
 | `anthropic`            | `ANTHROPIC_API_KEY`  | `claude-sonnet-5`            |
 | `deepseek`             | `DEEPSEEK_API_KEY`   | `deepseek-flash`             |
-| Any key-only provider  | `PI_DEFAULT_API_KEY` | Provider's recommended model |
+| `groq`                 | `PI_DEFAULT_API_KEY` | `openai/gpt-oss-120b`        |
 
-Set `PI_DEFAULT_API_KEY` with `PI_DEFAULT_PROVIDER` to share one provider key with every user
-without a personal model connection. `PI_DEFAULT_MODEL` is optional; unset, the provider's
-recommended model is used. The key is only used with the selected provider, stays on the API and
-worker, and is redacted from run output. Requests are billed to the deployment's provider account.
-Set provider spending limits accordingly. Existing provider-specific deployment keys remain supported.
+Set `PI_DEFAULT_API_KEY` with a deployment-supported `PI_DEFAULT_PROVIDER` (currently OpenRouter,
+Anthropic, DeepSeek or Groq) to share one provider key with every user without a personal model
+connection. For OpenRouter, Anthropic and DeepSeek, the existing provider-specific environment key
+is also supported. `PI_DEFAULT_MODEL` is optional; unset, the provider's recommended model is used.
+The key is only used with the selected provider, stays on the API and worker, and is redacted from
+run output. Requests are billed to the deployment's provider account. Set provider spending limits
+accordingly.
 
 Pick a vision-capable model so screenshot computer tools stay available.
 
