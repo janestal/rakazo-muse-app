@@ -83,6 +83,7 @@ export interface AppEnv extends MessagingEnvironmentValues {
   authSecret: string;
   authUrl: string;
   webOrigin: string;
+  embeddedAuthCookies: boolean;
   /** Extra browser origins trusted for sign-in and CORS, from `RAKAZO_EXTRA_AUTH_ORIGINS`. */
   extraAuthOrigins: string[];
   /** `<TEAM_ID>.<bundle id>` of iOS apps that may use this domain's passkeys. */
@@ -366,6 +367,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     authSecret,
     authUrl: absoluteHttpOrigin(source.BETTER_AUTH_URL, webOrigin, "BETTER_AUTH_URL"),
     webOrigin,
+    embeddedAuthCookies:
+      source.NODE_ENV !== "production" &&
+      parseEnvFlag("RAKAZO_EMBEDDED_AUTH_COOKIES", source.RAKAZO_EMBEDDED_AUTH_COOKIES, false),
     extraAuthOrigins: parseExtraAuthOrigins(source.RAKAZO_EXTRA_AUTH_ORIGINS),
     passkeyAppleAppIds: list(source.PASSKEY_APPLE_APP_IDS),
     passkeyAndroidCertFingerprints: androidCertFingerprints(source.PASSKEY_ANDROID_CERT_SHA256),

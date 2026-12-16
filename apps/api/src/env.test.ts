@@ -682,6 +682,26 @@ describe("social sign-in environment", () => {
   });
 });
 
+describe("embedded auth cookies", () => {
+  it("opts in only outside production", () => {
+    expect(loadEnv({ ...base, RAKAZO_EMBEDDED_AUTH_COOKIES: "true" }).embeddedAuthCookies).toBe(
+      true,
+    );
+    expect(
+      loadEnv({
+        DATABASE_URL: base.DATABASE_URL,
+        NODE_ENV: "production",
+        BETTER_AUTH_SECRET: "prod-auth-secret-with-enough-length",
+        ENCRYPTION_KEY: "prod-encryption-key-with-enough-length",
+        SCREEN_PROXY_SECRET: "prod-screen-proxy-secret-with-enough-length",
+        SANDBOX_PROVIDER: "e2b",
+        RAKAZO_EMBEDDED_AUTH_COOKIES: "true",
+      }).embeddedAuthCookies,
+    ).toBe(false);
+    expect(loadEnv(base).embeddedAuthCookies).toBe(false);
+  });
+});
+
 describe("web origin", () => {
   it("drops trailing slashes so links never double up", () => {
     expect(loadEnv({ ...base, WEB_ORIGIN: "https://app.example.com/" }).webOrigin).toBe(

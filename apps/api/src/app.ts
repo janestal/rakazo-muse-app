@@ -484,6 +484,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     secret: env.authSecret,
     baseURL: env.authUrl,
     webOrigin: env.webOrigin,
+    embeddedCookies: env.embeddedAuthCookies,
     signupsEnabled: env.signupsEnabled,
     signupAllowlist: env.signupAllowlist,
     admitsSignup: env.desktopStackToken ? localSignupAdmitter(env.desktopStackToken) : undefined,

@@ -103,6 +103,27 @@ describe("auth policy", () => {
   });
 });
 
+describe("embedded auth cookies", () => {
+  const env = {
+    secret: "offline-auth-secret-at-least-32-characters",
+    baseURL: "http://127.0.0.1:5173",
+    webOrigin: "http://127.0.0.1:5173",
+    signupsEnabled: undefined,
+    signupAllowlist: undefined,
+  };
+
+  it("keeps the default cookie policy unless explicitly enabled", () => {
+    expect(createAuth({} as never, env).options.advanced?.cookies).toBeUndefined();
+    expect(
+      createAuth({} as never, { ...env, embeddedCookies: true }).options.advanced?.cookies,
+    ).toMatchObject({
+      session_token: {
+        attributes: { sameSite: "none", secure: true, partitioned: true },
+      },
+    });
+  });
+});
+
 describe("authRateLimitOptions", () => {
   it("caps credential routes at 10 attempts per 15 minutes in a shared table", () => {
     expect(authRateLimitOptions("production")).toEqual({

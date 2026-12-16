@@ -155,6 +155,8 @@ export interface AuthEnv {
   afterReplaceSession?: (previous: AuthSession, session: AuthSession) => Promise<void>;
   /** Runs after each sign-in, with the headers of the request that signed in. */
   afterSignIn?: (userId: string, headers?: Headers) => Promise<void>;
+  /** Enables partitioned cookies for an HTTPS development preview embedded on another site. */
+  embeddedCookies?: boolean;
   /** The operator provisions accounts from a directory over SCIM (see `createDirectory`). */
   directoryProvisioning?: boolean;
   /** Requests one API key may make per minute; defaults to `API_KEY_RATE_LIMIT.maxRequests`. */
@@ -357,7 +359,18 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       },
     },
     rateLimit: authRateLimitOptions(),
-    advanced: { ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] } },
+    advanced: {
+      ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
+      ...(env.embeddedCookies
+        ? {
+            cookies: {
+              session_token: {
+                attributes: { sameSite: "none" as const, secure: true, partitioned: true },
+              },
+            },
+          }
+        : {}),
+    },
     socialProviders: {
       ...(google
         ? {
