@@ -16,6 +16,7 @@ import {
   serializeOpenAiCompatibleVoiceSecret,
   VoiceProviderUnavailableError,
   voiceCatalogEntry,
+  voiceProviderHasModelScopedVoices,
 } from "@rakazo/adapters";
 import type { Actor, SettingsScope, VoiceCredential, VoiceStatus } from "@rakazo/contracts";
 import {
@@ -58,7 +59,7 @@ import {
   optionalString,
   parseVoiceRequestBody,
 } from "../voice/http-audio-input.js";
-import { voiceHttpError } from "../voice/http-errors.js";
+import { throwIfVoiceRateLimited, voiceHttpError } from "../voice/http-errors.js";
 import { TRANSCRIBE, withSpeechCost } from "../voice/operator-cost.js";
 import { includedBotVoice, loadBotVoiceId } from "./bot-voice.js";
 import type { SpeechSummarizer } from "./speech-summary.js";
@@ -301,6 +302,7 @@ export async function withVoiceConnection<T>(
   try {
     return await run();
   } catch (error) {
+    throwIfVoiceRateLimited(provider, error);
     const outage = voiceOutage(error);
     if (outage) {
       getLogger().warn("voice provider unavailable", {
@@ -648,7 +650,7 @@ export async function updateVoiceSpeechModel(
   const speechModel = speechModelValue(input.speechModel);
   // A model has its own voices, so one the new model lacks is replaced in the same save.
   // The voices only pick a replacement, so a listing that fails does not block saving the model.
-  const modelVoices = entry.speechModels
+  const modelVoices = voiceProviderHasModelScopedVoices(input.provider)
     ? await bestEffort(
         "list the voices of a speech model",
         voicesOfSpeechModel(deps, actor, input, speechModel),
@@ -834,7 +836,7 @@ export async function transcribeVoice(
   const provider = await voiceProviderFor(deps, loaded.cred.provider);
   if (!provider.transcribe) {
     throw new ORPCError("BAD_REQUEST", {
-      message: "This voice provider does not transcribe audio. Use on-device dictation instead.",
+      message: "This provider cannot transcribe audio. Choose another provider in Voice settings.",
     });
   }
   if (input.audio.byteLength === 0 || input.audio.byteLength > MAX_TRANSCRIBE_BYTES) {

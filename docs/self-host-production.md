@@ -160,15 +160,9 @@ The guard does not protect arbitrary direct `ufw` commands or SSH daemon configu
 To deploy from CI, install `infra/compose/deploy-launcher.sh` as `/usr/local/sbin/rakazo-deploy-main`
 and give CI a key restricted to it in the deploy user's `authorized_keys`
 (`restrict,command="/usr/local/sbin/rakazo-deploy-main" ssh-ed25519 …`). CI deploys a main commit
-only after its checks pass and `ci.yml` has published its images, so the host pulls
-`<RAKAZO_DEPLOY_IMAGE>:sha-<commit>` instead of building next to live traffic. With the Docker
-computer overlay, it also pulls `<RAKAZO_DEPLOY_COMPUTER_IMAGE>:sha-<commit>` before updating the
-stack. These image repositories default to the `app` and `computer` packages under the GitHub
-repository the checkout tracks, so a fork pulls what its own CI published. If the app pull fails or
-takes longer than `RAKAZO_DEPLOY_PULL_TIMEOUT` (default `5m`), the deploy logs a warning and builds the app checkout on
-the host instead; set `RAKAZO_DEPLOY_IMAGE=` (empty) to always build. Set
-`RAKAZO_DEPLOY_BUILD_FALLBACK=false` to fail and roll back instead of building locally. A missing
-computer image also fails and rolls back. This repository's images are public, so the
+only after its tests pass, CI has published its app and Docker-computer images, and the AMD64 app image has passed its credential scan. With the Docker computer overlay, the host also pulls `<RAKAZO_DEPLOY_COMPUTER_IMAGE>:sha-<commit>` before updating the stack. These image repositories default to the `app` and `computer` packages under the GitHub repository the checkout tracks, so a fork pulls what its own CI published.
+
+On x86_64 the launcher tries `<RAKAZO_DEPLOY_IMAGE>:cloud-amd64-<commit>` first. If that pull fails, it tries the same commit's multi-architecture tag, `<RAKAZO_DEPLOY_IMAGE>:sha-<commit>`, within the same timeout. Rollbacks that need to pull the previous revision follow the same order. Other architectures use only the multi-architecture tag. If the app pull fails or takes longer than `RAKAZO_DEPLOY_PULL_TIMEOUT` (default `5m`), the deploy logs a warning and builds the app checkout on the host instead; set `RAKAZO_DEPLOY_IMAGE=` (empty) to always build. Set `RAKAZO_DEPLOY_BUILD_FALLBACK=false` to fail and roll back instead of building locally. A missing computer image also fails and rolls back. This repository's images are public, so the
 host needs no registry login; for a private fork package, `docker login ghcr.io` as root with a
 token that can only read packages. The deploy
 starts each new API, web and worker container beside the running ones, one at a time, and stops
@@ -191,6 +185,16 @@ colon separator, and must stay within the checkout. The default remains the base
 The launcher runs `infra/compose/deploy-main.sh` from `origin/main`, so deploy changes apply on the
 next deploy; only a change to the launcher itself needs
 `sudo install -m 0755 infra/compose/deploy-launcher.sh /usr/local/sbin/rakazo-deploy-main`.
+
+### Interrupted concurrent index builds
+
+If a migration containing only `CREATE INDEX CONCURRENTLY` fails, first confirm the build
+has stopped in `pg_stat_progress_create_index`. Check the named index in `pg_index` and
+compare its definition with the migration. If it matches and `indisvalid` is true, mark
+the migration applied with Prisma `migrate resolve --applied <migration-name>`. If the
+build left an invalid index, drop that index with `DROP INDEX CONCURRENTLY` outside a
+transaction. Once the index is absent, use `migrate resolve --rolled-back <migration-name>`
+for the failed record and rerun the deploy. Never mark an invalid index applied.
 
 ## Docker computers on the production stack
 
