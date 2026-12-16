@@ -31,6 +31,7 @@ const rolloutSteps = (revision: string) => [
   "docker inspect --format {{.Image}} api-old",
   `${COMPOSE} config --quiet`,
   `${COMPOSE} config`,
+  `${COMPOSE} config`,
   `${COMPOSE} build --build-arg GIT_SHA=${revision}`,
   // No worker or API is still draining from an earlier deploy.
   `${PS} worker`,
@@ -145,7 +146,14 @@ revision="$(<revision.txt)"
 echo "docker $* @ $revision" >> "$COMMAND_LOG"
 if [[ "$*" == *" build "* && "$revision" == "\${FAIL_BUILD:-}" ]]; then exit 1; fi
 if [[ "$1" == info ]]; then echo /var/lib/docker; fi
-if [[ "$*" == *" config" ]]; then printf "services:\\n  api:\\n    image: ${APP_IMAGE}\\n"; fi
+if [[ "$*" == *" config" ]]; then
+  printf "services:\\n  api:\\n    image: ${APP_IMAGE}\\n"
+  [[ -z "\${COMPUTER_IMAGE:-}" ]] || printf "  computer:\\n    image: %s\\n" "$COMPUTER_IMAGE"
+fi
+if [[ "$1" == image && "$2" == inspect ]]; then
+  echo "\${PREVIOUS_COMPUTER_IMAGE-sha256:computer-previous}"
+  exit 0
+fi
 if [[ "$1" == inspect && "$*" == *"{{.Image}}"* ]]; then
   [[ -n "\${PREVIOUS_IMAGE-sha256:previous}" ]] || exit 1
   echo "\${PREVIOUS_IMAGE-sha256:previous}"
@@ -167,6 +175,7 @@ elif [[ "$*" == *" config --services" ]]; then
 fi
 if [[ "$*" == *" run --rm -T -e RAKAZO_DEPLOYED_MIGRATIONS="* && ( -n "\${FAIL_MIGRATE:-}" || "$revision" == "\${NO_MIGRATE_REVISION:-}" ) ]]; then exit 1; fi
 if [[ "$1" == pull && -n "\${FAIL_PULL:-}" ]]; then exit 1; fi
+if [[ "$1" == pull && "$*" == *"/computer:sha-"* && -n "\${FAIL_COMPUTER_PULL:-}" ]]; then exit 1; fi
 if [[ "$*" == *" images -q" ]]; then echo sha256:running; fi
 if [[ "$1" == tag && -n "\${FAIL_TAG:-}" ]]; then exit 1; fi
 # Containers as "<name> <restart policy> <state>", named after their service. Each rolled service
@@ -520,7 +529,28 @@ describe("production deploy script", () => {
       ]);
     });
 
-    it("uses the GHCR image of the GitHub repository the checkout tracks by default", () => {
+    it("pulls the matching published computer image when the Docker overlay is configured", () => {
+      const deploy = fixture();
+      const next = commit(deploy.upstream, "next");
+      const result = deploy.run({
+        RAKAZO_DEPLOY_IMAGE: REGISTRY,
+        RAKAZO_DEPLOY_COMPUTER_IMAGE: "registry.example.test/rakazo/computer",
+        RAKAZO_COMPOSE_FILE:
+          "infra/compose/docker-compose.prod.yml:infra/compose/docker-compose.prod.docker.yml",
+        COMPUTER_IMAGE: "rakazo/computer:local",
+      });
+      expect(result.status, result.stderr).toBe(0);
+      const commands = commandsOf(deploy);
+      expect(commands).toContain(
+        `docker pull --quiet registry.example.test/rakazo/computer:sha-${next}`,
+      );
+      expect(commands).toContain(
+        `docker tag registry.example.test/rakazo/computer:sha-${next} rakazo/computer:local`,
+      );
+      expect(commands.some((line) => line.startsWith(`${COMPOSE} build`))).toBe(false);
+    });
+
+    it("uses the GHCR app and computer images of the GitHub repository the checkout tracks by default", () => {
       const deploy = fixture();
       const next = commit(deploy.upstream, "next");
       const github = "https://github.com/Example/Rakazo.git";
@@ -530,10 +560,46 @@ describe("production deploy script", () => {
         path.join(path.dirname(deploy.checkout), ".gitconfig"),
         `[url "${deploy.upstream}"]\n\tinsteadOf = ${github}\n`,
       );
-      expect(deploy.run().status).toBe(0);
+      expect(deploy.run({ COMPUTER_IMAGE: "rakazo/computer:local" }).status).toBe(0);
       expect(commandsOf(deploy)).toContain(
         `docker pull --quiet ghcr.io/example/rakazo/app:sha-${next}`,
       );
+      expect(commandsOf(deploy)).toContain(
+        `docker pull --quiet ghcr.io/example/rakazo/computer:sha-${next}`,
+      );
+    });
+
+    it("does not build on the host when CI deployment disables the fallback", () => {
+      const deploy = fixture();
+      commit(deploy.upstream, "next");
+      const result = deploy.run({
+        RAKAZO_DEPLOY_IMAGE: REGISTRY,
+        RAKAZO_DEPLOY_BUILD_FALLBACK: "false",
+        FAIL_PULL: "1",
+      });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("local build fallback is disabled");
+      expect(commandsOf(deploy).some((line) => line.startsWith(`${COMPOSE} build`))).toBe(false);
+      expect(deploy.head()).toBe(deploy.first);
+    });
+
+    it("restores the previous computer image when its published pull fails", () => {
+      const deploy = fixture();
+      commit(deploy.upstream, "next");
+      const result = deploy.run({
+        RAKAZO_DEPLOY_IMAGE: REGISTRY,
+        RAKAZO_DEPLOY_COMPUTER_IMAGE: "registry.example.test/rakazo/computer",
+        RAKAZO_COMPOSE_FILE:
+          "infra/compose/docker-compose.prod.yml:infra/compose/docker-compose.prod.docker.yml",
+        COMPUTER_IMAGE: "rakazo/computer:local",
+        FAIL_COMPUTER_PULL: "1",
+      });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("Deployment failed; restoring the previous revision");
+      expect(commandsOf(deploy)).toContain(
+        "docker tag sha256:computer-previous rakazo/computer:local",
+      );
+      expect(commandsOf(deploy).some((line) => line.startsWith(`${COMPOSE} build`))).toBe(false);
     });
 
     it("builds on the host, loudly, when the image cannot be pulled", () => {

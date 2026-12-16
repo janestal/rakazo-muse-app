@@ -13,14 +13,13 @@
 # RAKAZO_UPDATE_SERVICES (see docs/self-host-upgrading.md).
 
 services:
-  # One-shot stub whose build produces the image the supervisor launches bot
-  # computers from. pull_policy build means Compose builds it and a registry is
-  # never contacted for the `local` tag.
+  # One-shot stub whose image the supervisor launches bot computers from. CI deployments
+  # preload the matching published image; first installs can build it with `up --build`.
   computer:
     image: ${RAKAZO_COMPUTER_IMAGE:-rakazo/computer}:${RAKAZO_COMPUTER_IMAGE_TAG:-local}
     build:
       context: ../sandboxes/computer
-    pull_policy: build
+    pull_policy: missing
     command: ["true"]
     network_mode: none
     restart: "no"

@@ -61,15 +61,17 @@ BUILD_CACHE_GB="${RAKAZO_DEPLOY_BUILD_CACHE_GB:-8}"
 [[ "${MIN_FREE_GB}" =~ ^(0|[1-9][0-9]*)$ ]] || { echo "RAKAZO_DEPLOY_MIN_FREE_GB must be a whole number" >&2; exit 1; }
 
 cd "${APP_DIR}"
-# Where CI publishes the app image. Unset: the GHCR app image of the GitHub repository the checkout
-# tracks, which is where publish-server-image.yml pushes. Empty: always build on the host.
-if [[ -z "${RAKAZO_DEPLOY_IMAGE+set}" ]]; then
-  RAKAZO_DEPLOY_IMAGE=""
-  origin_url="$(git config --get remote.origin.url || true)"
-  if [[ "${origin_url}" =~ github\.com[:/]([^/]+/[^/]+)$ ]]; then
-    repository="$(tr '[:upper:]' '[:lower:]' <<<"${BASH_REMATCH[1]%.git}")"
-    RAKAZO_DEPLOY_IMAGE="ghcr.io/${repository}/app"
-  fi
+# Where CI publishes images. Unset: the GHCR images of the GitHub repository the checkout tracks.
+# An empty app image disables app pulls and builds on the host; the computer image is required only
+# when the configured Compose files include the Docker-computer overlay.
+origin_url="$(git config --get remote.origin.url || true)"
+if [[ "${origin_url}" =~ github\.com[:/]([^/]+/[^/]+)$ ]]; then
+  repository="$(tr '[:upper:]' '[:lower:]' <<<"${BASH_REMATCH[1]%.git}")"
+  RAKAZO_DEPLOY_IMAGE="${RAKAZO_DEPLOY_IMAGE-ghcr.io/${repository}/app}"
+  RAKAZO_DEPLOY_COMPUTER_IMAGE="${RAKAZO_DEPLOY_COMPUTER_IMAGE-ghcr.io/${repository}/computer}"
+else
+  RAKAZO_DEPLOY_IMAGE="${RAKAZO_DEPLOY_IMAGE-}"
+  RAKAZO_DEPLOY_COMPUTER_IMAGE="${RAKAZO_DEPLOY_COMPUTER_IMAGE-}"
 fi
 # The last value .env gives NAME, read as Compose reads it: without surrounding quotes, a trailing
 # comment or a Windows line ending.
@@ -123,6 +125,13 @@ compose_app_image() {
     api && /^    image: / { print $2; api = 0 }'
 }
 
+compose_computer_image() {
+  compose 1m config | awk '
+    $0 == "  computer:" { computer = 1; next }
+    computer && /^  [^ ]/ { computer = 0 }
+    computer && /^    image: / { print $2; computer = 0 }'
+}
+
 # Points the app image at the published image for a revision, or builds that revision when the
 # image cannot be pulled, so a registry outage slows a deploy down instead of blocking it.
 use_revision_image() {
@@ -136,9 +145,27 @@ use_revision_image() {
       echo "Using the published image ${published}."
       return 0
     fi
+    if [[ "${RAKAZO_DEPLOY_BUILD_FALLBACK:-true}" == false ]]; then
+      echo "Could not pull ${published}; local build fallback is disabled." >&2
+      return 1
+    fi
     echo "::warning::Could not pull ${published}; building ${revision} on this host instead, with the default email copy." >&2
   fi
   compose "${limit}" build --build-arg "GIT_SHA=${revision}"
+}
+
+use_revision_computer_image() {
+  local revision="$1" published
+  [[ -n "${computer_image}" ]] || return 0
+  [[ -n "${RAKAZO_DEPLOY_COMPUTER_IMAGE}" ]] || {
+    echo "Set RAKAZO_DEPLOY_COMPUTER_IMAGE to the published computer image repository." >&2
+    return 1
+  }
+  published="${RAKAZO_DEPLOY_COMPUTER_IMAGE}:sha-${revision}"
+  timeout --kill-after=30s "${PULL_TIMEOUT}" sudo docker pull --quiet "${published}" >/dev/null
+  sudo docker tag "${published}" "${computer_image}"
+  sudo docker rmi "${published}" >/dev/null || true
+  echo "Using the published computer image ${published}."
 }
 
 # Waits for a container's own health check, or for it to run when its revision has none (a
@@ -409,6 +436,8 @@ if [[ "${deployed_revision}" =~ ^[[:xdigit:]]{40}$ ]]; then
 fi
 
 app_image=""
+computer_image=""
+previous_computer_image=""
 # The image the running API uses, which can differ from the configured tag if someone pulled a
 # newer one without recreating the containers.
 previous_app_image=""
@@ -428,6 +457,13 @@ rollback() {
     sudo docker tag "${previous_app_image}" "${app_image}"
   else
     use_revision_image "${previous_revision}" "${ROLLBACK_TIMEOUT}"
+  fi
+  if [[ -n "${computer_image}" ]]; then
+    if [[ -n "${previous_computer_image}" ]]; then
+      sudo docker tag "${previous_computer_image}" "${computer_image}"
+    else
+      use_revision_computer_image "${previous_revision}"
+    fi
   fi
   roll_out
   apply_caddyfile "${target_revision}" "${previous_revision}"
@@ -485,7 +521,12 @@ if [[ "${postgres_state}" == upgrade ]]; then
 fi
 app_image="$(compose_app_image)"
 [[ -n "${app_image}" ]] || { echo "Could not find the api image in ${COMPOSE_FILE_DISPLAY}." >&2; false; }
+computer_image="$(compose_computer_image)"
+if [[ -n "${computer_image}" ]]; then
+  previous_computer_image="$(sudo docker image inspect --format '{{.Id}}' "${computer_image}" 2>/dev/null || true)"
+fi
 use_revision_image "${target_revision}" "${BUILD_TIMEOUT}"
+use_revision_computer_image "${target_revision}"
 # A worker still draining from a deploy that stopped early runs code older than the previous
 # release, which these migrations need not support.
 finish_draining

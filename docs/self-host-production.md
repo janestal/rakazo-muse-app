@@ -161,11 +161,14 @@ To deploy from CI, install `infra/compose/deploy-launcher.sh` as `/usr/local/sbi
 and give CI a key restricted to it in the deploy user's `authorized_keys`
 (`restrict,command="/usr/local/sbin/rakazo-deploy-main" ssh-ed25519 …`). CI deploys a main commit
 only after its checks pass and `ci.yml` has published its images, so the host pulls
-`<RAKAZO_DEPLOY_IMAGE>:sha-<commit>` instead of building next to live traffic.
-`RAKAZO_DEPLOY_IMAGE` defaults to `ghcr.io/<owner>/<repo>/app` for the GitHub repository the
-checkout tracks, so a fork pulls what its own CI published. If the pull fails or takes longer than
-`RAKAZO_DEPLOY_PULL_TIMEOUT` (default `5m`), the deploy logs a warning and builds the checkout on
-the host instead; set `RAKAZO_DEPLOY_IMAGE=` (empty) to always build. This repository's images are public, so the
+`<RAKAZO_DEPLOY_IMAGE>:sha-<commit>` instead of building next to live traffic. With the Docker
+computer overlay, it also pulls `<RAKAZO_DEPLOY_COMPUTER_IMAGE>:sha-<commit>` before updating the
+stack. These image repositories default to the `app` and `computer` packages under the GitHub
+repository the checkout tracks, so a fork pulls what its own CI published. If the app pull fails or
+takes longer than `RAKAZO_DEPLOY_PULL_TIMEOUT` (default `5m`), the deploy logs a warning and builds the app checkout on
+the host instead; set `RAKAZO_DEPLOY_IMAGE=` (empty) to always build. Set
+`RAKAZO_DEPLOY_BUILD_FALLBACK=false` to fail and roll back instead of building locally. A missing
+computer image also fails and rolls back. This repository's images are public, so the
 host needs no registry login; for a private fork package, `docker login ghcr.io` as root with a
 token that can only read packages. The deploy
 starts each new API, web and worker container beside the running ones, one at a time, and stops
@@ -207,17 +210,18 @@ GIT_SHA="$(git rev-parse HEAD)" docker compose --env-file .env \
   up -d --build --wait --wait-timeout 300 --pull never
 ```
 
-In this topology `api`, `worker`, `web`, `supervisor`, and `computer` always build
-from the checkout — `pull --ignore-buildable` only covers dependencies that have no
-`build` section. To deploy published app images instead of building, use the base
-file without the overlay. If `docker compose up --help` lacks `--wait-timeout`
+In this topology `api`, `worker`, `web`, `supervisor`, and `computer` can build
+from the checkout with `--build`; `pull --ignore-buildable` only covers dependencies that have no
+`build` section. CI deploys preload the matching published app and computer images instead. If `docker compose up --help` lacks `--wait-timeout`
 (older Compose), drop `--wait` and verify with `docker compose ... ps` instead;
 `--wait` alone can hang on one-shot services.
 
 The overlay adds the supervisor (app image, `user: root`, Docker socket), the one-shot `computer`
-image build and `data-init` ownership fix, points the API and worker at `http://supervisor:7091`,
-and makes `SANDBOX_PROVIDER=docker` the default. It needs a dedicated `SANDBOX_SUPERVISOR_TOKEN`
-in `.env`; `RAKAZO_COMPUTER_*` and the `SANDBOX_*` limits apply as documented in `.env.example`.
+image and `data-init` ownership fix, points the API and worker at `http://supervisor:7091`, and makes
+`SANDBOX_PROVIDER=docker` the default. The computer image uses `pull_policy: missing`: CI deployments
+preload its commit-matched image, while first installs can build it with `up --build`. It needs a
+dedicated `SANDBOX_SUPERVISOR_TOKEN` in `.env`; `RAKAZO_COMPUTER_*` and the `SANDBOX_*` limits apply
+as documented in `.env.example`.
 Like the updater, the supervisor is root-equivalent on the host: it publishes no port, joins only
 the internal `app` network, and Caddy has no route to it. Bot computers are sibling containers on
 per-bot networks that only the supervisor and the `web` screen proxy join.
@@ -230,9 +234,8 @@ RAKAZO_COMPOSE_FILE=infra/compose/docker-compose.prod.yml:infra/compose/docker-c
 RAKAZO_UPDATE_SERVICES=supervisor
 ```
 
-The updater pulls and recreates services but cannot rebuild the `computer` stub image
-(`pull_policy: build` is not pullable). Rebuild it on the host when the computer image
-should change — for example after updating the checkout:
+The updater pulls and recreates services but does not build the `computer` stub image. Pull and
+recreate it explicitly when the computer image should change — for example after updating the checkout:
 
 ```bash
 docker compose --env-file .env \
