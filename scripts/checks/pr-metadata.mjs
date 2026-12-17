@@ -261,6 +261,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     headRef: PR_HEAD_REF,
     baseRepositoryId: PR_BASE_REPO_ID,
     headRepositoryId: PR_HEAD_REPO_ID,
+    baseSha: BASE_SHA,
     headMessage: PR_HEAD
       ? execFileSync("git", ["show", "-s", "--format=%s", PR_HEAD], { encoding: "utf8" }).trim()
       : "",
