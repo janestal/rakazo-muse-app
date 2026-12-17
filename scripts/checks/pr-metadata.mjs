@@ -31,6 +31,26 @@ export function titleProblems(title) {
     : [];
 }
 
+export function isUpstreamSync({
+  baseRef,
+  headRef,
+  baseRepositoryId,
+  headRepositoryId,
+  baseSha,
+  headMessage,
+  headParents,
+}) {
+  return (
+    baseRef === "main" &&
+    headRef === "sync-upstream-main" &&
+    baseRepositoryId !== "" &&
+    baseRepositoryId === headRepositoryId &&
+    headParents.length === 2 &&
+    headParents[0] === baseSha &&
+    headMessage === "Merge upstream/main into fork"
+  );
+}
+
 export function bodyProblems(body) {
   const text = body.replace(/<!--[\s\S]*?-->/g, "").replace(/```[\s\S]*?```/g, "");
   const found = sections(text);
@@ -93,14 +113,14 @@ export function scopeProblems(title, files) {
   return problems;
 }
 
-export function pullRequestProblems({ title, body, files }) {
-  // The catalog sync writes its own description.
+export function pullRequestProblems({ title, body, files, upstreamSync = false }) {
+  // Upstream syncs preserve upstream release/catalog files and do not describe a feature change.
   const translationOnly = files.length > 0 && files.every((file) => CATALOG.test(file.path));
   return [
     ...titleProblems(title),
-    ...(translationOnly ? [] : bodyProblems(body)),
+    ...(translationOnly || upstreamSync ? [] : bodyProblems(body)),
     ...privacyProblems(`${title}\n${body}`),
-    ...scopeProblems(title, files),
+    ...(upstreamSync ? [] : scopeProblems(title, files)),
   ];
 }
 
@@ -187,7 +207,7 @@ export function parseChanges(raw) {
   return files;
 }
 
-export function sourceSizeProblems(rule, baseline, files, readBlob) {
+export function sourceSizeProblems(rule, baseline, files, readBlob, { requireTighten = true } = {}) {
   const problems = [];
   for (const { status, path, validPath, blob, mode } of files) {
     const allowed = validPath && Object.hasOwn(baseline, path) ? baseline[path] : 0;
@@ -200,7 +220,7 @@ export function sourceSizeProblems(rule, baseline, files, readBlob) {
       continue;
     }
     const hits = skipped ? [] : rule.hits(readBlob(blob), path);
-    if (hits.length < allowed)
+    if (requireTighten && hits.length < allowed)
       problems.push(
         `${JSON.stringify(path)}: run node scripts/checks/ratchets.mjs --tighten max-file-lines.`,
       );
@@ -211,7 +231,17 @@ export function sourceSizeProblems(rule, baseline, files, readBlob) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { PR_AUTHOR_TYPE, PR_TITLE = "", PR_BODY = "", BASE_SHA } = process.env;
+  const {
+    PR_AUTHOR_TYPE,
+    PR_TITLE = "",
+    PR_BODY = "",
+    PR_BASE_REF = "",
+    PR_HEAD_REF = "",
+    PR_BASE_REPO_ID = "",
+    PR_HEAD_REPO_ID = "",
+    PR_HEAD = "",
+    BASE_SHA,
+  } = process.env;
   if (!BASE_SHA) throw new Error("Set BASE_SHA to the pull request's base commit.");
   const sizeOnly = process.argv[2] === "--size-only";
   const head = sizeOnly ? "HEAD" : (process.argv[2] ?? "HEAD");
@@ -220,6 +250,22 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       maxBuffer: 1 << 26,
     }),
   );
+  const headParents = PR_HEAD
+    ? execFileSync("git", ["show", "-s", "--format=%P", PR_HEAD], { encoding: "utf8" })
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+    : [];
+  const upstreamSync = isUpstreamSync({
+    baseRef: PR_BASE_REF,
+    headRef: PR_HEAD_REF,
+    baseRepositoryId: PR_BASE_REPO_ID,
+    headRepositoryId: PR_HEAD_REPO_ID,
+    headMessage: PR_HEAD
+      ? execFileSync("git", ["show", "-s", "--format=%s", PR_HEAD], { encoding: "utf8" }).trim()
+      : "",
+    headParents,
+  });
   const problems =
     sizeOnly || PR_AUTHOR_TYPE === "Bot"
       ? []
@@ -227,6 +273,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
           title: PR_TITLE,
           body: PR_BODY,
           files,
+          upstreamSync,
         });
   const after = baselineAt(head);
   const before = baselineAt(BASE_SHA);
@@ -242,8 +289,16 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       .filter((path) => before[path] !== after[path] && !changed.has(path))
       .map((path) => ({ path, validPath: true, blob: `${head}:${path}` }));
     problems.push(
-      ...sourceSizeProblems(rule, after, [...files, ...tightened], (blob) =>
-        execFileSync("git", ["cat-file", "blob", blob], { encoding: "utf8", maxBuffer: 1 << 27 }),
+      ...sourceSizeProblems(
+        rule,
+        after,
+        [...files, ...tightened],
+        (blob) =>
+          execFileSync("git", ["cat-file", "blob", blob], {
+            encoding: "utf8",
+            maxBuffer: 1 << 27,
+          }),
+        { requireTighten: !upstreamSync },
       ),
     );
   }

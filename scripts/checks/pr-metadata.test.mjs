@@ -4,6 +4,7 @@ import {
   bodyProblems,
   fileSizeBaselinePath,
   fileSizeProblems,
+  isUpstreamSync,
   parseChanges,
   privacyProblems,
   pullRequestProblems,
@@ -78,6 +79,48 @@ test("skips the description sections only when every file is a catalog", () => {
   assert.equal(pullRequestProblems({ ...pr, files: [readme] }).length, 1);
 });
 
+test("recognizes only the fork's exact upstream-sync merge", () => {
+  const sync = {
+    baseRef: "main",
+    headRef: "sync-upstream-main",
+    baseRepositoryId: "123",
+    headRepositoryId: "123",
+    baseSha: "base",
+    headMessage: "Merge upstream/main into fork",
+    headParents: ["base", "upstream"],
+  };
+  assert.equal(isUpstreamSync(sync), true);
+  for (const change of [
+    { headRef: "feature" },
+    { baseRef: "release" },
+    { headRepositoryId: "456" },
+    { headMessage: "Update branch" },
+    { headParents: ["other", "upstream"] },
+    { headParents: ["base"] },
+  ]) {
+    assert.equal(isUpstreamSync({ ...sync, ...change }), false);
+  }
+});
+
+test("upstream sync skips feature scope rules but keeps title and privacy checks", () => {
+  const files = [
+    { status: "M", path: "CHANGELOG.md" },
+    { status: "M", path: "packages/i18n/locales/de/messages.po" },
+    { status: "M", path: "apps/web/src/App.tsx" },
+  ];
+  const sync = { title: "Sync upstream main into fork", body: "Upstream sync", files };
+  assert.deepEqual(pullRequestProblems({ ...sync, upstreamSync: true }), []);
+  assert.match(pullRequestProblems(sync).join(), /Description: add/);
+  assert.match(
+    pullRequestProblems({ ...sync, title: "feat: sync", upstreamSync: true }).join(),
+    /Title: write one plain sentence/,
+  );
+  assert.match(
+    pullRequestProblems({ ...sync, body: "Contact jane@company.io", upstreamSync: true }).join(),
+    /Public text: remove email addresses/,
+  );
+});
+
 test("file size exceptions may shrink or disappear but cannot be added or raised", () => {
   const before = { "large.ts": 12, "split.ts": 8 };
   assert.deepEqual(fileSizeProblems(before, { "large.ts": 11 }), []);
@@ -126,6 +169,21 @@ test("the file size rule and its regular baseline can move together but cannot c
   assert.throws(() => fileSizeBaselinePath(["100644 other.mjs", "100644 other.baseline.json"]));
   assert.throws(() => fileSizeBaselinePath([rule, `120000 ${path}`]));
   assert.throws(() => fileSizeBaselinePath([rule, `100644 elsewhere/${path}`]));
+});
+
+test("syncs may keep stale allowances but cannot grow oversized files", async () => {
+  const [rule] = await loadRules(undefined, "max-file-lines");
+  const files = parseChanges(Buffer.from(":100644 100644 abc def M\0large.ts\0"));
+  const baseline = { "large.ts": 2 };
+  const read = (lines) => () => "line\n".repeat(lines);
+  assert.equal(
+    sourceSizeProblems(rule, baseline, files, read(1001), { requireTighten: false }).length,
+    0,
+  );
+  assert.equal(
+    sourceSizeProblems(rule, baseline, files, read(1003), { requireTighten: false }).length,
+    1,
+  );
 });
 
 test("trusted size checks measure changed blobs even when allowances are unchanged", async () => {

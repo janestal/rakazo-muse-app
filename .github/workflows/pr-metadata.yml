@@ -78,7 +78,11 @@ jobs:
           export BASE_SHA
           PR_TITLE="$(jq -r .title "$RUNNER_TEMP/pr.json")"
           PR_BODY="$(jq -r '.body // ""' "$RUNNER_TEMP/pr.json")"
-          export PR_TITLE PR_BODY
+          PR_BASE_REF="$(jq -r .base.ref "$RUNNER_TEMP/pr.json")"
+          PR_HEAD_REF="$(jq -r .head.ref "$RUNNER_TEMP/pr.json")"
+          PR_BASE_REPO_ID="$(jq -r '.base.repo.id | tostring' "$RUNNER_TEMP/pr.json")"
+          PR_HEAD_REPO_ID="$(jq -r '.head.repo.id | tostring' "$RUNNER_TEMP/pr.json")"
+          export PR_TITLE PR_BODY PR_BASE_REF PR_HEAD_REF PR_BASE_REPO_ID PR_HEAD_REPO_ID
           node scripts/checks/pr-metadata.mjs FETCH_HEAD
         env:
           PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
