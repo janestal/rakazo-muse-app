@@ -69,7 +69,7 @@ jobs:
           test "$(jq -r .head.sha "$RUNNER_TEMP/pr.json")" = "$PR_HEAD"
       - id: validate
         run: |
-          git fetch --no-tags --depth=2 origin "refs/pull/$PR_NUMBER/merge"
+          git fetch --no-tags --depth=3 origin "refs/pull/$PR_NUMBER/merge"
           test "$(git rev-parse FETCH_HEAD^2)" = "$PR_HEAD"
           BASE_SHA="$(git rev-parse FETCH_HEAD^1)"
           # Apply the trusted default-branch policy to the actual target's diff and allowances.
